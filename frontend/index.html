@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>osu!Manager</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- osu! 风格双区左侧边栏 -->
+    <aside class="sidebar">
+      <div class="brand" data-win-drag>
+        <div class="brand-icon">o!</div>
+        <div class="brand-title">osu!Manager</div>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-item active" data-view="library">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span>全部曲库</span>
+          <span class="nav-badge tabular" id="badge-library">0</span>
+        </button>
+        <button class="nav-item" data-view="discover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>在线找谱</span>
+        </button>
+        <button class="nav-item" data-view="trash">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>回收站与备份</span>
+          <span class="nav-badge tabular" id="badge-trash">0</span>
+        </button>
+        <button class="nav-item" data-view="storage">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <span>皮肤与空间</span>
+        </button>
+        <button class="nav-item" data-view="sync">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+          <span>云同步</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>偏好设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-divider"></div>
+
+      <div class="sidebar-section-head">
+        <span>收藏夹</span>
+        <button class="icon-add-btn" id="col-btn-new" title="新建收藏夹">+</button>
+      </div>
+      <div class="sidebar-col-scroll" id="sidebar-collections"></div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-status">
+          <span class="dot amber" id="client-status-dot"></span>
+          <span id="client-status-text">osu! 检测中</span>
+        </div>
+        <div class="sidebar-space-row">
+          <span>曲库空间</span>
+          <span class="tabular" id="sidebar-total-gb">-- GB</span>
+        </div>
+        <div class="mini-bar" id="sidebar-mini-bar"></div>
+      </div>
+    </aside>
+
+    <!-- 主工作区 -->
+    <div class="main-wrap">
+      <!-- osu! 极淡几何三角形背景纹路 -->
+      <svg class="osu-triangles-bg" viewBox="0 0 1200 220" preserveAspectRatio="xMidYMin slice">
+        <polygon points="80,210 175,45 270,210" fill="none" stroke="#ff66aa" stroke-width="2" />
+        <polygon points="220,180 280,75 340,180" fill="#ff66aa" opacity="0.45" />
+        <polygon points="480,190 540,80 600,190" fill="none" stroke="#66ccff" stroke-width="1.8" />
+        <polygon points="780,220 890,30 1000,220" fill="none" stroke="#ff66aa" stroke-width="2" />
+        <polygon points="940,160 1015,35 1090,160" fill="#66ccff" opacity="0.35" />
+        <polygon points="1080,200 1130,115 1180,200" fill="#ff66aa" opacity="0.4" />
+      </svg>
+
+      <header class="topbar" data-win-drag>
+        <div class="topbar-left">
+          <span class="topbar-col-dot" id="topbar-col-dot"></span>
+          <h1 class="page-title" id="topbar-title">全部曲库</h1>
+          <span class="topbar-meta tabular" id="topbar-meta"></span>
+        </div>
+
+        <div class="topbar-actions" id="topbar-col-actions" style="display:none;">
+          <button class="btn btn-primary btn-sm" id="col-btn-add-maps">+ 添加谱面</button>
+          <div class="more-menu-wrap">
+            <button class="btn btn-sm" id="col-more-btn" title="收藏夹操作">⋯</button>
+            <div class="dropdown-menu" id="col-more-menu">
+              <button class="dropdown-item" id="col-btn-rename">重命名收藏夹</button>
+              <button class="dropdown-item danger" id="col-btn-delete">删除收藏夹</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content-scroll">
+        <!-- 1. 统一曲库视图（全部曲库 / 未分类 / 用户收藏夹共用） -->
+        <section class="view-panel active" id="view-library">
+          <div class="toolbar-row">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input class="input" id="lib-search" type="text" placeholder="搜索歌名、曲师、谱师或 ID..." />
+            </div>
+
+            <!-- 精致 osu! 磨砂悬浮筛选面板 -->
+            <div class="filter-popover-wrap" id="lib-filter-wrap">
+              <button class="btn btn-sm" id="lib-filter-toggle">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                <span>筛选</span>
+                <span class="filter-count-dot tabular" id="lib-filter-badge" style="display:none;">0</span>
+              </button>
+
+              <div class="filter-popover" id="lib-filter-popover">
+                <div class="pop-section">
+                  <div class="pop-label-row"><span>快捷场景</span></div>
+                  <div class="seg-pills" id="library-presets">
+                    <button class="seg-pill active" data-preset="all">全部</button>
+                    <button class="seg-pill" data-preset="4k-only">4K 谱面</button>
+                    <button class="seg-pill" data-preset="non-4k">纯非 4K</button>
+                    <button class="seg-pill" data-preset="unplayed-60d">久未玩 (&gt;60天)</button>
+                    <button class="seg-pill" data-preset="has-video">含视频</button>
+                    <button class="seg-pill" data-preset="duplicate">重复歌曲</button>
+                  </div>
+                </div>
+
+                <div class="pop-section">
+                  <div class="pop-label-row"><span>游戏模式</span></div>
+                  <div class="seg-pills" id="lib-mode-pills">
+                    <button class="seg-pill active" data-mode="all">全部</button>
+                    <button class="seg-pill" data-mode="mania-4k">4K</button>
+                    <button class="seg-pill" data-mode="mania-7k">7K</button>
+                    <button class="seg-pill" data-mode="osu">std</button>
+                    <button class="seg-pill" data-mode="taiko">taiko</button>
+                    <button class="seg-pill" data-mode="catch">catch</button>
+                  </div>
+                </div>
+
+                <div class="pop-section">
+                  <div class="pop-label-row"><span>难度星数</span></div>
+                  <div class="sr-custom-row">
+                    <div class="seg-pills" id="lib-sr-pills">
+                      <button class="seg-pill active" data-sr="0-10">不限</button>
+                      <button class="seg-pill" data-sr="0-3">&lt;3★</button>
+                      <button class="seg-pill" data-sr="3-4">3~4★</button>
+                      <button class="seg-pill" data-sr="4-5">4~5★</button>
+                      <button class="seg-pill" data-sr="5-10">5★+</button>
+                    </div>
+                    <div class="mini-num-box tabular" style="margin-left:auto;">
+                      <input id="lib-sr-min" type="number" step="0.1" min="0" max="12" value="0" />
+                      <span style="color:var(--text-muted);font-size:11px;">~</span>
+                      <input id="lib-sr-max" type="number" step="0.1" min="0" max="12" value="10" />
+                      <span style="color:var(--amber);font-size:11px;">★</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="pop-section">
+                  <div class="pop-label-row">
+                    <span>长条上限 (可选)</span>
+                  </div>
+                  <div class="seg-pills" id="lib-ln-pills">
+                    <button class="seg-pill active" data-ln="100">不限</button>
+                    <button class="seg-pill" data-ln="5">≤ 5%</button>
+                    <button class="seg-pill" data-ln="10">≤ 10%</button>
+                    <button class="seg-pill" data-ln="25">≤ 25%</button>
+                  </div>
+                  <div class="osu-slider-row" style="margin-top:4px;">
+                    <input type="range" class="osu-slider" id="lib-ln-max" min="0" max="100" value="100" />
+                    <span class="ln-value-badge tabular" id="lib-ln-max-label">不限</span>
+                  </div>
+                </div>
+
+                <div class="pop-footer">
+                  <button class="btn btn-sm btn-ghost" id="lib-reset">重置条件</button>
+                  <button class="btn btn-sm btn-primary" id="lib-filter-apply">查看 0 套谱面</button>
+                </div>
+              </div>
+            </div>
+
+            <select class="pill-select" id="lib-sort" title="排序方式">
+              <option value="recent">最新导入</option>
+              <option value="sr-desc">最高星数</option>
+              <option value="plays-desc">游玩最多</option>
+              <option value="size-desc">体积最大</option>
+            </select>
+
+            <div class="subtabs">
+              <button class="subtab active" data-layout="grid">画廊</button>
+              <button class="subtab" data-layout="table">列表</button>
+            </div>
+
+            <button class="btn btn-sm btn-ghost" id="lib-select-all">全选</button>
+          </div>
+
+          <div class="active-filter-row" id="lib-active-filters" style="display:none;"></div>
+          <div id="library-container"></div>
+        </section>
+
+        <!-- 2. 在线找谱 -->
+        <section class="view-panel" id="view-discover">
+          <div class="toolbar-row">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input class="input" id="disc-search" type="text" placeholder="搜索在线歌名、曲师、标签（如 touhou / vocaloid）..." />
+            </div>
+
+            <button class="btn btn-primary btn-sm" id="disc-btn-search">搜索</button>
+
+            <div class="filter-popover-wrap" id="disc-filter-wrap">
+              <button class="btn btn-sm" id="disc-filter-toggle">条件</button>
+              <div class="filter-popover" id="disc-filter-popover" style="width:410px;">
+                <div class="pop-section">
+                  <div class="pop-label-row"><span>星数范围</span></div>
+                  <div class="sr-custom-row">
+                    <div class="seg-pills" id="disc-sr-pills">
+                      <button class="seg-pill" data-disc-sr="0-10">不限</button>
+                      <button class="seg-pill active" data-disc-sr="3-4">3~4★</button>
+                      <button class="seg-pill" data-disc-sr="4-5">4~5★</button>
+                    </div>
+                    <div class="mini-num-box tabular" style="margin-left:auto;">
+                      <input id="disc-sr-min" type="number" step="0.1" min="0" max="10" value="3.0" />
+                      <span style="color:var(--text-muted);font-size:11px;">~</span>
+                      <input id="disc-sr-max" type="number" step="0.1" min="0" max="10" value="4.0" />
+                      <span style="color:var(--amber);font-size:11px;">★</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="pop-section">
+                  <div class="pop-label-row"><span>长条上限 (可选)</span></div>
+                  <div class="osu-slider-row">
+                    <input type="range" class="osu-slider" id="disc-ln-max" min="0" max="100" value="100" />
+                    <span class="ln-value-badge tabular" id="disc-ln-max-label">不限</span>
+                  </div>
+                </div>
+
+                <div class="pop-section">
+                  <label class="seg-pill" style="display:inline-flex;align-items:center;gap:8px;align-self:flex-start;">
+                    <input type="checkbox" id="disc-hide-installed" checked style="accent-color:var(--pink);" />
+                    <span>隐藏本机已装谱面</span>
+                  </label>
+                </div>
+
+                <div class="pop-footer">
+                  <span style="font-size:11px;color:var(--text-muted);">Sayobot → osu.direct → Beatconnect</span>
+                  <button class="btn btn-sm btn-primary" id="disc-filter-apply">确定</button>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn btn-sm btn-ghost" id="disc-batch-install">导入前 3 首</button>
+          </div>
+
+          <div class="summary-line tabular" id="disc-active-summary"></div>
+
+          <div class="card" id="disc-queue-card" style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <strong style="font-size:13px;">下载与自动导入队列</strong>
+              <button class="btn btn-sm btn-ghost" id="disc-clear-done">清理已完成</button>
+            </div>
+            <div id="disc-queue-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+
+          <div id="discover-container"></div>
+        </section>
+
+        <!-- 3. 回收站与备份 -->
+        <section class="view-panel" id="view-trash">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div class="subtabs" id="trash-subtabs">
+              <button class="subtab active" data-subtab="trash">回收站</button>
+              <button class="subtab" data-subtab="backups">数据库备份</button>
+            </div>
+            <div id="trash-actions-bar" style="display:flex;gap:8px;"></div>
+          </div>
+          <div id="trash-tab-content"></div>
+        </section>
+
+        <!-- 4. 皮肤与空间 -->
+        <section class="view-panel" id="view-storage">
+          <div class="subtabs" id="storage-subtabs">
+            <button class="subtab active" data-storage-tab="space">空间分析</button>
+            <button class="subtab" data-storage-tab="skins">已安装皮肤</button>
+          </div>
+
+          <div id="storage-pane-space" class="storage-pane">
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+                <div style="font-weight:600;font-size:14px;">磁盘文件分布</div>
+                <div style="font-size:20px;font-weight:700;" class="tabular" id="storage-total-label">-- GB</div>
+              </div>
+              <div class="storage-bar-lg" id="storage-bar-lg"></div>
+              <div class="legend-grid" id="storage-legend"></div>
+            </div>
+
+            <div class="card">
+              <div style="margin-bottom:12px;">
+                <strong style="font-size:14px;">大体积谱面排行（前 10）</strong>
+              </div>
+              <div id="storage-heavy-list"></div>
+            </div>
+          </div>
+
+          <div id="storage-pane-skins" class="storage-pane" style="display:none;">
+            <div class="gallery-grid" id="skins-grid"></div>
+          </div>
+        </section>
+
+        <!-- 5. 云同步 -->
+        <section class="view-panel" id="view-sync">
+          <div class="card sync-hero-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:15px;">跨设备元数据云同步</strong>
+                <div id="sync-conn-status" style="font-size:12.5px;color:var(--text-muted);margin-top:4px;">点击「检查差异」与云端清单比对，仅同步谱面编号与收藏夹关系（数十 KB）。</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="sync-btn-check">检查差异</button>
+                <button class="btn btn-sm btn-primary" id="sync-btn-push-merge">上传并合并</button>
+                <button class="btn btn-sm" id="sync-btn-push-overwrite">以本机覆盖云端</button>
+                <button class="btn btn-sm" id="sync-btn-apply-cols">一键同步收藏夹</button>
+              </div>
+            </div>
+            <div class="sync-stats-row" id="sync-summary-stats"></div>
+          </div>
+
+          <div class="card" id="sync-queue-card" style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong style="font-size:13px;">还原下载队列</strong>
+              <button class="btn btn-sm btn-ghost" id="sync-clear-done">清理已完成</button>
+            </div>
+            <div id="sync-queue-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+
+          <div class="sync-panels-grid">
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                <strong style="font-size:14px;">本机缺失谱面 <span class="tabular" id="sync-missing-count" style="color:var(--pink);font-size:12.5px;"></span></strong>
+                <button class="btn btn-sm btn-primary" id="sync-btn-dl-all" style="display:none;">一键下载全部缺失谱面</button>
+              </div>
+              <div id="sync-missing-box"></div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                <strong style="font-size:14px;">云端历史快照</strong>
+                <button class="btn btn-sm btn-ghost" id="sync-btn-refresh-history">刷新</button>
+              </div>
+              <div id="sync-history-box"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. 偏好设置 -->
+        <section class="view-panel" id="view-settings">
+          <div class="settings-grid">
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:14px;">客户端路径</strong>
+                <button class="btn btn-sm" id="set-btn-detect">自动检测</button>
+              </div>
+              <div class="form-row">
+                <label>osu!(lazer) 可执行文件 (osu!.exe)</label>
+                <input class="input" id="set-exe-path" type="text" />
+              </div>
+              <div class="form-row">
+                <label>osu!(lazer) 数据目录 (client.realm 与 files/)</label>
+                <input class="input" id="set-data-path" type="text" />
+              </div>
+              <div class="form-row">
+                <label>皮肤 (.osk) 导出目录</label>
+                <input class="input" id="set-export-dir" type="text" />
+              </div>
+            </div>
+
+            <div class="card">
+              <strong style="font-size:14px;">默认搜谱偏好</strong>
+              <div class="form-row">
+                <label>默认游戏模式</label>
+                <select class="select" id="set-default-mode">
+                  <option value="mania-4k">osu!mania 4K</option>
+                  <option value="mania-7k">osu!mania 7K</option>
+                  <option value="osu">osu!standard</option>
+                  <option value="taiko">osu!taiko</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label>默认星数范围</label>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <input class="input tabular" id="set-sr-min" type="number" step="0.1" style="width:90px;" />
+                  <span>~</span>
+                  <input class="input tabular" id="set-sr-max" type="number" step="0.1" style="width:90px;" />
+                </div>
+              </div>
+              <div class="form-row">
+                <label>默认长条上限 (%，100 为不限)</label>
+                <input class="input tabular" id="set-ln-max" type="number" min="0" max="100" style="width:120px;" />
+              </div>
+              <div class="form-row">
+                <label>下载镜像优先级</label>
+                <input class="input" id="set-mirror" type="text" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:14px;">云同步服务器</strong>
+                <button class="btn btn-sm" id="set-btn-sync-test">测试连接</button>
+              </div>
+              <div class="form-row">
+                <label>服务器地址</label>
+                <input class="input" id="set-sync-url" type="text" placeholder="http://134.175.67.86/osu-sync" />
+              </div>
+              <div class="form-row">
+                <label>账号（与面板统一登录一致）</label>
+                <input class="input" id="set-sync-user" type="text" autocomplete="username" />
+              </div>
+              <div class="form-row">
+                <label>密码</label>
+                <input class="input" id="set-sync-pass" type="password" autocomplete="current-password" />
+              </div>
+              <div class="form-row">
+                <label>本机设备名</label>
+                <input class="input" id="set-sync-device" type="text" />
+              </div>
+              <div class="form-row">
+                <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;margin-top:4px;">
+                  <input type="checkbox" id="set-sync-novideo" checked style="accent-color:var(--pink);" />
+                  <span>跨设备还原下载时优先使用无视频包（节省流量）</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <button class="btn btn-primary" id="set-btn-save">保存设置</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 全屏沉浸式谱面详情视图 -->
+  <section class="detail-view" id="detail-view">
+    <header class="detail-topbar" data-win-drag>
+      <button class="btn btn-sm" id="detail-back">← 返回</button>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn btn-sm btn-danger" id="detail-delete">移入回收站</button>
+      </div>
+    </header>
+    <div class="detail-scroll" id="detail-content"></div>
+  </section>
+
+  <!-- 动态浮动批量操作胶囊 -->
+  <div class="batch-bar" id="batch-bar">
+    <span style="font-size:12.5px;font-weight:600;">已选 <span id="batch-count" class="tabular" style="color:var(--pink);">0</span> 套</span>
+    <button class="btn btn-sm" id="batch-remove-col" style="display:none;">移出此收藏夹</button>
+    <button class="btn btn-sm" id="batch-add-col">加入收藏夹</button>
+    <button class="btn btn-sm btn-danger" id="batch-delete">软删除</button>
+    <button class="btn btn-sm btn-ghost" id="batch-clear">取消</button>
+  </div>
+
+  <!-- 按需滑出的网易云风底部试听条 -->
+  <footer class="player-bar" id="player-bar">
+    <div class="player-top-progress" title="拖拽调整进度">
+      <div class="player-top-track"><div class="player-top-fill" id="player-top-fill"></div></div>
+      <input type="range" id="player-seek" min="0" max="100" value="0" />
+    </div>
+
+    <div class="player-info">
+      <div class="player-thumb" id="player-thumb" title="点击打开谱面全屏详情">
+        <span id="player-thumb-fallback">♪</span>
+        <span class="player-thumb-hint">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </span>
+      </div>
+      <div class="player-meta-text">
+        <div id="player-title" style="font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">未播放</div>
+        <div id="player-artist" style="font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+      </div>
+      <button class="player-fav-btn" id="player-fav-btn" title="加入收藏夹">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+      </button>
+    </div>
+
+    <div class="player-controls">
+      <button class="player-icon-btn" id="player-shuffle" title="随机播放">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+      </button>
+      <button class="player-icon-btn" id="player-prev" title="上一首">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="4" width="2.5" height="16" rx="1"/></svg>
+      </button>
+      <button class="play-circle" id="player-toggle" title="播放 / 暂停">
+        <svg id="player-icon-play" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="margin-left:2px;"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <svg id="player-icon-pause" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+      </button>
+      <button class="player-icon-btn" id="player-next" title="下一首">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="16.5" y="4" width="2.5" height="16" rx="1"/></svg>
+      </button>
+    </div>
+
+    <div class="player-right">
+      <span class="player-time-label tabular"><span id="player-cur">0:00</span> / <span id="player-dur">0:00</span></span>
+      <div class="player-vol-wrap">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        <input type="range" id="player-volume" min="0" max="100" value="65" />
+      </div>
+      <button class="btn btn-sm btn-ghost" id="player-close" title="收起播放器" style="padding:4px 8px;">✕</button>
+    </div>
+  </footer>
+
+  <!-- 通用弹窗 -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span id="modal-title">标题</span>
+        <button class="btn btn-sm btn-ghost" id="modal-close">✕</button>
+      </div>
+      <div id="modal-body"></div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- 快捷收藏夹浮层 -->
+  <div class="quick-col-popover" id="quick-col-popover">
+    <div class="quick-col-header">
+      <span id="quick-col-title">加入收藏夹</span>
+      <button class="btn btn-sm btn-ghost" id="quick-col-close" style="padding:2px 6px;">✕</button>
+    </div>
+    <div class="quick-col-list" id="quick-col-list"></div>
+    <button class="quick-col-new" id="quick-col-new" type="button">+ 新建收藏夹</button>
+  </div>
+
+  <!-- 桌面级右键菜单 -->
+  <div class="context-menu" id="context-menu"></div>
+
+  <!-- 无边框桌面窗口控制与缩放热区 -->
+  <div class="win-controls" id="win-controls">
+    <button class="win-btn" id="win-btn-min" type="button" title="最小化" aria-label="最小化">
+      <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.2">
+        <line x1="2" y1="6" x2="10" y2="6" />
+      </svg>
+    </button>
+    <button class="win-btn" id="win-btn-max" type="button" title="最大化 / 还原" aria-label="最大化 / 还原">
+      <svg class="win-icon-max" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.15">
+        <rect x="2" y="2" width="8" height="8" rx="1" />
+      </svg>
+      <svg class="win-icon-restore" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.15">
+        <rect x="1.5" y="3.5" width="7" height="7" rx="1" />
+        <path d="M3.5 3.5V2.2A.7.7 0 0 1 4.2 1.5h5.6a.7.7 0 0 1 .7.7v5.6a.7.7 0 0 1-.7.7H8.5" />
+      </svg>
+    </button>
+    <button class="win-btn win-btn-close" id="win-btn-close" type="button" title="关闭" aria-label="关闭">
+      <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.25">
+        <line x1="2.2" y1="2.2" x2="9.8" y2="9.8" />
+        <line x1="9.8" y1="2.2" x2="2.2" y2="9.8" />
+      </svg>
+    </button>
+  </div>
+  <div class="win-resize-handle win-resize-n" data-win-resize="n"></div>
+  <div class="win-resize-handle win-resize-s" data-win-resize="s"></div>
+  <div class="win-resize-handle win-resize-w" data-win-resize="w"></div>
+  <div class="win-resize-handle win-resize-e" data-win-resize="e"></div>
+  <div class="win-resize-handle win-resize-nw" data-win-resize="nw"></div>
+  <div class="win-resize-handle win-resize-sw" data-win-resize="sw"></div>
+  <div class="win-resize-handle win-resize-se" data-win-resize="se"></div>
+
+  <!-- Toast 容器 -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="data/mockData.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

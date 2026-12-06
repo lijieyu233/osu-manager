@@ -1,0 +1,1 @@
+"""osu!Manager backend package."""

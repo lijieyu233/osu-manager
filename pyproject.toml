@@ -1,0 +1,12 @@
+[project]
+name = "osu-manager"
+version = "1.0.0"
+description = "osu!(lazer) 资源管理器 - 独立桌面客户端"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "pythonnet>=3.0",
+    "pywebview>=5.3",
+    "pillow>=10.0",
+]

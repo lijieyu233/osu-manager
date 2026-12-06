@@ -1,0 +1,11 @@
+.webview2_cache/
+__pycache__/
+*.py[cod]
+backups/
+cache/
+downloads/
+.venv/
+venv/
+node_modules/
+dist/
+*.log
