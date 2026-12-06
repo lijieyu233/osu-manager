@@ -1087,6 +1087,8 @@ class RealmService:
             if sk is None:
                 raise KeyError("未找到目标皮肤")
             name = sk.DynamicApi.Get[self._String]("Name") or "skin"
+            creator = sk.DynamicApi.Get[self._String]("Creator") or "osu! / Unknown"
+            protected = bool(sk.DynamicApi.Get[self._Boolean]("Protected"))
             files: list[tuple[str, str]] = []
             for nf in sk.DynamicApi.GetList[self._IRealmObjectBase]("Files"):
                 fname = nf.DynamicApi.Get[self._String]("Filename") or ""
@@ -1094,7 +1096,14 @@ class RealmService:
                 fhash = (fobj.DynamicApi.Get[self._String]("Hash") if fobj is not None else "") or ""
                 if fname and fhash:
                     files.append((fname, fhash))
-            return {"name": name, "files": files}
+            return {
+                "id": skin_id,
+                "name": name,
+                "creator": creator,
+                "protectedSkin": protected,
+                "filesCount": len(files),
+                "files": files,
+            }
         finally:
             try:
                 realm.Dispose()
@@ -1176,10 +1185,24 @@ class RealmService:
             }
             for b in col_buckets.values()
         ]
+        skins_out = [
+            {
+                "id": str(s.get("id") or ""),
+                "name": s.get("name") or "Unnamed Skin",
+                "creator": s.get("creator") or "osu! / Unknown",
+                "filesCount": int(s.get("filesCount") or 0),
+                "sizeMB": float(s.get("sizeMB") or 0.0),
+                "protectedSkin": bool(s.get("protectedSkin")),
+                "deleted": False,
+            }
+            for s in snap.get("skins", [])
+            if not s.get("deleted")
+        ]
         return {
             "sets": sets,
             "collections": collections_out,
             "localOnly": local_only,
+            "skins": skins_out,
         }
 
     def apply_sync_collections(self, collections_spec: list[dict]) -> dict[str, int]:
@@ -1358,6 +1381,24 @@ class RealmService:
 
     def restore_backup(self, backup_id: str) -> dict:
         return self._run(self._restore_backup_impl, backup_id)
+
+    def resolve_backup_file(self, backup_id: str) -> tuple[Path, str]:
+        """Thread-safely resolve a backup ID into its .bak Path and note."""
+        return self._run(self._resolve_backup_file_impl, backup_id)
+
+    def _resolve_backup_file_impl(self, backup_id: str) -> tuple[Path, str]:
+        bak_path = self._resolve_backup_path(backup_id)
+        if bak_path is None:
+            raise FileNotFoundError("指定的备份文件不存在")
+        scope = backup_id.split(":", 1)[0] if ":" in backup_id else ""
+        if scope == "proj":
+            meta = _read_json(BACKUPS_META_PATH)
+            note = str((meta.get(bak_path.name) or {}).get("note") or "项目备份快照")
+        elif scope == "hist":
+            note = "历史会话初始备份 (Temp)"
+        else:
+            note = "项目备份快照"
+        return bak_path, note
 
     def _resolve_backup_path(self, backup_id: str) -> Path | None:
         if ":" not in backup_id:

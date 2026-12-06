@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import tempfile
+import urllib.parse
+import webbrowser
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import uvicorn
@@ -26,6 +30,8 @@ from .sync_service import (
     ping_sync_server,
     push_remote_manifest,
     rollback_remote_history,
+    upload_backup_file,
+    upload_skin_archive,
 )
 
 _cfg = load_config()
@@ -101,6 +107,31 @@ class SyncDownloadMissingPayload(BaseModel):
 
 class SyncRollbackPayload(BaseModel):
     historyId: str
+
+
+class SyncUploadBackupPayload(BaseModel):
+    backupId: str
+    note: str | None = None
+
+
+class SyncUploadSkinPayload(BaseModel):
+    skinId: str
+
+
+class OpenExternalPayload(BaseModel):
+    url: str
+
+
+def _sanitize_external_url(url: str) -> str:
+    if not isinstance(url, str) or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
+        raise ValueError("外部链接包含非法控制字符")
+    cleaned = url.strip()
+    if not cleaned or len(cleaned) > 4096 or not cleaned.lower().startswith(("http://", "https://")):
+        raise ValueError("仅允许打开以 http:// 或 https:// 开头的外部链接")
+    parsed = urllib.parse.urlsplit(cleaned)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError("外部链接格式无效")
+    return cleaned
 
 
 def _handle_realm_error(exc: Exception) -> HTTPException:
@@ -298,6 +329,8 @@ def api_detect_settings():
 def _handle_sync_error(exc: Exception) -> HTTPException:
     if isinstance(exc, PermissionError):
         return HTTPException(status_code=401, detail=str(exc))
+    if isinstance(exc, (FileNotFoundError, KeyError)):
+        return HTTPException(status_code=404, detail=str(exc).strip("'\""))
     if isinstance(exc, ValueError):
         return HTTPException(status_code=400, detail=str(exc))
     if isinstance(exc, RuntimeError):
@@ -417,6 +450,71 @@ def api_sync_rollback(payload: SyncRollbackPayload):
         return compute_sync_diff(local_m, remote_new)
     except Exception as exc:
         raise _handle_sync_error(exc) from exc
+
+
+@app.post("/api/sync/upload-backup")
+def api_sync_upload_backup(payload: SyncUploadBackupPayload):
+    try:
+        cfg = load_config()
+        bak_path, default_note = _realm.resolve_backup_file(payload.backupId)
+        note = (payload.note if payload.note is not None else "").strip() or default_note
+        return upload_backup_file(
+            cfg.get("syncUrl", ""),
+            cfg.get("syncUser", ""),
+            cfg.get("syncPass", ""),
+            bak_path,
+            device_name=cfg.get("syncDeviceName") or "osu-manager",
+            note=note,
+        )
+    except Exception as exc:
+        raise _handle_sync_error(exc) from exc
+
+
+@app.post("/api/sync/upload-skin")
+def api_sync_upload_skin(payload: SyncUploadSkinPayload):
+    try:
+        cfg = load_config()
+        info = _realm.get_skin_export_info(payload.skinId)
+        if info.get("protectedSkin"):
+            raise ValueError("系统默认皮肤受保护，无需打包上传")
+        raw_files = info.get("files") or []
+        with tempfile.TemporaryDirectory(prefix="osumgr_skin_") as tmp_dir:
+            pack_res = export_skin_osk(
+                cfg["dataPath"],
+                info.get("name") or "skin",
+                raw_files,
+                tmp_dir,
+            )
+            files_packed = int(pack_res.get("filesPacked") or 0)
+            if files_packed <= 0:
+                raise ValueError("该皮肤暂无可打包的本地实体文件")
+            osk_path = Path(pack_res["oskPath"])
+            skin_meta = {
+                "id": info.get("id") or payload.skinId,
+                "name": info.get("name") or osk_path.stem,
+                "creator": info.get("creator") or "osu! / Unknown",
+                "filesCount": int(info.get("filesCount") if info.get("filesCount") is not None else len(raw_files)) or files_packed,
+            }
+            return upload_skin_archive(
+                cfg.get("syncUrl", ""),
+                cfg.get("syncUser", ""),
+                cfg.get("syncPass", ""),
+                osk_path,
+                skin_meta,
+                device_name=cfg.get("syncDeviceName") or "osu-manager",
+            )
+    except Exception as exc:
+        raise _handle_sync_error(exc) from exc
+
+
+@app.post("/api/open-external")
+def api_open_external(payload: OpenExternalPayload):
+    try:
+        target = _sanitize_external_url(payload.url)
+        opened = bool(webbrowser.open(target))
+        return {"ok": opened, "url": target}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/file/{file_hash}")

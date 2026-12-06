@@ -75,6 +75,9 @@
     syncBusy: false,
     syncError: "",
     syncChecked: false,
+    uploadingBackups: new Set(),
+    uploadingSkins: new Set(),
+    backupDraftNote: "",
 
     player: {
       track: null,
@@ -240,6 +243,63 @@
       throw new Error(msg);
     }
     return data;
+  }
+
+  function sanitizeExternalUrl(rawUrl) {
+    const str = String(rawUrl || "");
+    if (/[\u0000-\u001f\u007f]/.test(str)) return "";
+    const trimmed = str.trim();
+    if (!trimmed || trimmed.length > 4096 || !/^https?:\/\//i.test(trimmed)) return "";
+    try {
+      const parsed = new URL(trimmed);
+      if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.host) return "";
+      return parsed.href;
+    } catch {
+      return "";
+    }
+  }
+
+  function getSyncWebUrl(rawUrl = state.settings.syncUrl) {
+    const base = String(rawUrl || "").trim().replace(/\/+$/, "");
+    if (!base) return "";
+    return sanitizeExternalUrl(`${base}/`);
+  }
+
+  function openSyncWebPage(rawUrl = state.settings.syncUrl) {
+    const webUrl = getSyncWebUrl(rawUrl);
+    if (!webUrl) {
+      toast("请先填写有效的云同步服务器地址", "warn");
+      return false;
+    }
+    return openExternalUrl(webUrl);
+  }
+
+  async function openExternalUrl(rawUrl) {
+    const clean = sanitizeExternalUrl(rawUrl);
+    if (!clean) {
+      toast("无效的外部链接：仅允许 http:// 或 https:// 地址", "warn");
+      return false;
+    }
+    const desktopOpen = window.pywebview && window.pywebview.api && window.pywebview.api.open_external;
+    if (typeof desktopOpen === "function") {
+      try {
+        const ok = await desktopOpen(clean);
+        if (ok) return true;
+      } catch (_) {}
+    }
+    const win = window.open(clean, "_blank", "noopener,noreferrer");
+    if (win) return true;
+    if (IS_API_MODE) {
+      try {
+        const res = await api("/api/open-external", { method: "POST", body: { url: clean } });
+        if (res && res.ok) return true;
+      } catch (err) {
+        toast(`打开链接失败：${err.message}`, "warn");
+        return false;
+      }
+    }
+    toast("未能打开外部浏览器，请手动访问该地址", "warn");
+    return false;
   }
 
   function coverUrlFor(m, width = 380) {
@@ -530,7 +590,7 @@
     if (view === "discover" && IS_API_MODE && !state.discoverSearched && !state.discoverLoading) {
       fetchDiscoverSearch();
     }
-    if (view === "sync" && IS_API_MODE && !state.syncChecked && !state.syncBusy && state.settings.syncUser) {
+    if (view === "sync" && IS_API_MODE && !state.syncChecked && !state.syncBusy && state.settings.syncUrl) {
       checkSyncStatus(true);
     }
   }
@@ -2497,21 +2557,62 @@
       const restoreAll = $("trash-restore-all");
       if (restoreAll) restoreAll.addEventListener("click", () => restoreTrashIds(state.trash.map((t) => t.id)));
     } else {
-      actBar.innerHTML = `<button class="btn btn-primary btn-sm" id="bak-create-now">+ 立即备份</button>`;
-      content.innerHTML = state.backups.length
+      actBar.innerHTML = `
+        <input class="input bak-note-input" id="bak-note-input" type="text" maxlength="120" placeholder="可选：备份备注（如 整理前快照）" value="${esc(state.backupDraftNote)}" />
+        <button class="btn btn-primary btn-sm" id="bak-create-now">+ 立即备份</button>`;
+      const syncBase = (state.settings.syncUrl || "").trim();
+      const latestBak = state.backups[0] || null;
+      const latestUploading = Boolean(latestBak && state.uploadingBackups.has(latestBak.id));
+      const syncBarHtml = `
+        <div class="card bak-sync-bar">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:13.5px;">云端数据库快照联动</strong>
+              <span class="tag">${syncBase ? esc(syncBase) : "未配置同步服务器"}</span>
+            </div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+              本地 <code>client.realm</code> 快照与云端轻量清单互补：上传 <code>.bak</code> 后可在网页端统一存档与跨机下载恢复。
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-sm btn-primary" id="bak-upload-latest" ${!latestBak || latestUploading ? "disabled" : ""}>${latestUploading ? "上传中..." : "上传最新快照到云端"}</button>
+            <button class="btn btn-sm" id="bak-goto-sync">前往云同步</button>
+            <button class="btn btn-sm btn-ghost" id="bak-open-web">打开网页端</button>
+          </div>
+        </div>`;
+      const tableHtml = state.backups.length
         ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>备份文件名</th><th>创建时间</th><th>大小</th><th>说明</th><th style="text-align:right;">操作</th></tr></thead><tbody>${state.backups
-            .map(
-              (b) => `
+            .map((b) => {
+              const isUp = state.uploadingBackups.has(b.id);
+              return `
               <tr>
                 <td style="font-family:Consolas,monospace;color:var(--sky);">${esc(b.filename)}</td>
                 <td class="tabular">${esc(b.createdAt)}</td>
                 <td class="tabular">${Number(b.sizeMB || 0).toFixed(2)} MB</td>
                 <td>${esc(b.note)}</td>
-                <td style="text-align:right;"><button class="btn btn-sm" data-bak-restore="${esc(b.id)}">回滚到此备份</button></td>
-              </tr>`
-            )
+                <td style="text-align:right;">
+                  <div class="bak-row-actions">
+                    <button class="btn btn-sm" data-bak-upload="${esc(b.id)}" ${isUp ? "disabled" : ""}>${isUp ? "上传中..." : "上传云端"}</button>
+                    <button class="btn btn-sm" data-bak-restore="${esc(b.id)}">回滚到此备份</button>
+                  </div>
+                </td>
+              </tr>`;
+            })
             .join("")}</tbody></table></div>`
         : `<div class="empty-state">暂无备份快照</div>`;
+      content.innerHTML = syncBarHtml + tableHtml;
+      const noteInput = $("bak-note-input");
+      if (noteInput) {
+        noteInput.addEventListener("input", () => {
+          state.backupDraftNote = noteInput.value;
+        });
+        noteInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            createBackupNow();
+          }
+        });
+      }
       $("bak-create-now").addEventListener("click", createBackupNow);
     }
   }
@@ -2570,9 +2671,12 @@
   }
 
   async function createBackupNow() {
+    const noteVal = ($("bak-note-input") ? $("bak-note-input").value : state.backupDraftNote || "").trim();
+    const finalNote = noteVal || "用户手动创建的快照备份";
     if (IS_API_MODE) {
       try {
-        await api("/api/backups", { method: "POST", body: { note: "用户手动创建的快照备份" } });
+        await api("/api/backups", { method: "POST", body: { note: finalNote } });
+        state.backupDraftNote = "";
         toast("已创建新的 client.realm 备份快照", "success");
         await loadBootstrap(true);
       } catch (err) {
@@ -2580,15 +2684,44 @@
       }
       return;
     }
+    state.backupDraftNote = "";
     state.backups.unshift({
       id: `bak-${Date.now()}`,
       filename: `client.realm.${Date.now()}.bak`,
       createdAt: "刚刚",
       sizeMB: 5.89,
-      note: "手动快照备份",
+      note: finalNote,
     });
     renderTrashAndBackups();
     toast("已创建新的 client.realm 备份快照", "success");
+  }
+
+  async function uploadBackupToCloud(backupId) {
+    const b = state.backups.find((x) => x.id === backupId);
+    if (!b) return;
+    if (!IS_API_MODE) {
+      toast("仅桌面应用/HTTP 服务模式下可上传备份到云端", "warn");
+      return;
+    }
+    if (state.uploadingBackups.has(b.id)) return;
+    state.uploadingBackups.add(b.id);
+    renderTrashAndBackups();
+    try {
+      const res = await api("/api/sync/upload-backup", {
+        method: "POST",
+        body: { backupId: b.id, note: b.note || "" },
+      });
+      const remoteName = (res && (res.filename || (res.item && res.item.filename))) || b.filename;
+      toast(`已将快照「${remoteName}」上传至云端备份库`, "success", {
+        label: "打开网页端",
+        onClick: () => openSyncWebPage(),
+      });
+    } catch (err) {
+      toast(`上传备份失败：${err.message}`, "warn");
+    } finally {
+      state.uploadingBackups.delete(b.id);
+      renderTrashAndBackups();
+    }
   }
 
   $("trash-subtabs").addEventListener("click", (e) => {
@@ -2599,6 +2732,23 @@
   });
 
   $("trash-tab-content").addEventListener("click", (e) => {
+    if (e.target.closest("#bak-goto-sync")) {
+      switchView("sync", null);
+      return;
+    }
+    if (e.target.closest("#bak-open-web")) {
+      openSyncWebPage(state.settings.syncUrl);
+      return;
+    }
+    if (e.target.closest("#bak-upload-latest")) {
+      if (state.backups.length) uploadBackupToCloud(state.backups[0].id);
+      return;
+    }
+    const bakUp = e.target.closest("[data-bak-upload]");
+    if (bakUp) {
+      uploadBackupToCloud(bakUp.dataset.bakUpload);
+      return;
+    }
     const rest = e.target.closest("[data-restore-id]");
     if (rest) {
       restoreTrashIds([String(rest.dataset.restoreId)]);
@@ -2699,11 +2849,12 @@
                     <span>${Number(sk.filesCount || 0)} 文件</span><span>·</span><span>${Number(sk.sizeMB || 0).toFixed(1)} MB</span>
                     ${sk.deleted ? `<span>·</span><span class="ln-high">待删除</span>` : ""}
                   </div>
-                  <div style="display:flex;gap:6px;margin-top:8px;">
+                  <div class="skin-card-actions">
                     ${
                       sk.protectedSkin
                         ? `<span style="font-size:11.5px;color:var(--text-muted);">系统默认皮肤</span>`
                         : `<button class="btn btn-sm" style="flex:1;" data-skin-export="${esc(sk.id)}">导出 .osk</button>
+                           <button class="btn btn-sm" style="flex:1;" data-skin-upload="${esc(sk.id)}" ${state.uploadingSkins.has(sk.id) ? "disabled" : ""}>${state.uploadingSkins.has(sk.id) ? "上传中..." : "传至云端"}</button>
                            <button class="btn btn-sm btn-ghost" data-skin-toggle="${esc(sk.id)}" style="color:${sk.deleted ? "var(--green)" : "var(--red)"};">${sk.deleted ? "恢复" : "删除"}</button>`
                     }
                   </div>
@@ -2741,6 +2892,36 @@
         return;
       }
       toast(`已导出「${sk.name}.osk」到 ${state.settings.exportDir}`, "success");
+      return;
+    }
+
+    const up = e.target.closest("[data-skin-upload]");
+    if (up) {
+      const sk = state.skins.find((s) => s.id === up.dataset.skinUpload);
+      if (!sk) return;
+      if (!IS_API_MODE) {
+        toast("仅桌面应用/HTTP 服务模式下可上传皮肤到云端", "warn");
+        return;
+      }
+      if (state.uploadingSkins.has(sk.id)) return;
+      state.uploadingSkins.add(sk.id);
+      renderStorageAndSkins();
+      try {
+        const res = await api("/api/sync/upload-skin", {
+          method: "POST",
+          body: { skinId: sk.id },
+        });
+        const savedName = (res && (res.filename || (res.item && res.item.filename))) || `${sk.name}.osk`;
+        toast(`已上传皮肤「${sk.name}」（${savedName}）到云端`, "success", {
+          label: "打开网页端",
+          onClick: () => openSyncWebPage(),
+        });
+      } catch (err) {
+        toast(`上传皮肤失败：${err.message}`, "warn");
+      } finally {
+        state.uploadingSkins.delete(sk.id);
+        renderStorageAndSkins();
+      }
       return;
     }
 
@@ -2795,22 +2976,25 @@
       return;
     }
 
-    if (!state.settings.syncUser) {
-      statusEl.innerHTML = `尚未填写云同步账号：请先到 <strong style="color:var(--pink);cursor:pointer;" id="sync-goto-settings">偏好设置 → 云同步服务器</strong> 填写统一登录账号密码。`;
-      const goBtn = $("sync-goto-settings");
-      if (goBtn) goBtn.addEventListener("click", () => switchView("settings", null));
-    } else if (state.syncBusy) {
+    if (state.syncBusy) {
       statusEl.textContent = "正在与同步服务器通信并比对本地数据库...";
     } else if (state.syncError) {
-      statusEl.innerHTML = `<span style="color:#ff8593;">同步异常：${esc(state.syncError)}</span>`;
+      const noUserTip = !state.settings.syncUser
+        ? `（若服务端已开启认证，可前往 <strong style="color:var(--pink);cursor:pointer;" id="sync-goto-settings">偏好设置</strong> 填写账号，或点击「打开云端网页端」使用浏览器 <code>navi_session</code>）`
+        : "";
+      statusEl.innerHTML = `<span style="color:#ff8593;">同步异常：${esc(state.syncError)}</span>${noUserTip}`;
     } else if (state.syncDiff) {
       const d = state.syncDiff;
       statusEl.textContent = d.remoteVersion > 0
         ? `已连接 ${state.settings.syncUrl} · 云端版本 v${d.remoteVersion} · 最后由「${d.remoteUpdatedBy || "未知设备"}」更新于 ${d.remoteUpdatedAt || "-"}`
         : `已连接 ${state.settings.syncUrl} · 云端暂无数据，点击「上传并合并」创建首个云端清单。`;
+    } else if (!state.settings.syncUser) {
+      statusEl.innerHTML = `目标服务器：${esc(state.settings.syncUrl || "未配置")} · 未填写账号时仍可直接点击「检查差异」，也可前往 <strong style="color:var(--pink);cursor:pointer;" id="sync-goto-settings">偏好设置</strong> 填写统一登录账号或点击「打开云端网页端」复用浏览器登录态。`;
     } else {
       statusEl.textContent = `目标服务器：${state.settings.syncUrl || "未配置"}（点击「检查差异」开始同步）`;
     }
+    const goBtn = $("sync-goto-settings");
+    if (goBtn) goBtn.addEventListener("click", () => switchView("settings", null));
 
     const d = state.syncDiff;
     const localColCount = state.collections.length;
@@ -2994,6 +3178,7 @@
     );
   });
   $("sync-btn-apply-cols").addEventListener("click", applySyncCollections);
+  $("sync-btn-open-web").addEventListener("click", () => openSyncWebPage(state.settings.syncUrl));
   $("sync-btn-dl-all").addEventListener("click", () => downloadMissingSyncMaps([]));
   $("sync-btn-refresh-history").addEventListener("click", () => loadSyncHistory(false));
   $("sync-clear-done").addEventListener("click", async () => {
@@ -3064,6 +3249,8 @@
     $("set-sync-device").value = state.settings.syncDeviceName || "";
     $("set-sync-novideo").checked = state.settings.syncNoVideo !== false;
   }
+
+  $("set-btn-sync-web").addEventListener("click", () => openSyncWebPage($("set-sync-url").value.trim()));
 
   $("set-btn-sync-test").addEventListener("click", async () => {
     if (!IS_API_MODE) {
@@ -3495,6 +3682,15 @@
   window.addEventListener("resize", () => {
     closeQuickColPopover();
     closeContextMenu();
+  });
+
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest('a[target="_blank"][href]');
+    if (!link) return;
+    const rawHref = link.getAttribute("href") || "";
+    if (!/^https?:\/\//i.test(rawHref.trim())) return;
+    e.preventDefault();
+    openExternalUrl(rawHref);
   });
 
   document.addEventListener("keydown", (e) => {

@@ -920,6 +920,58 @@ body.has-player .batch-bar { bottom: calc(var(--player-height) + 14px); }
   .sync-panels-grid { grid-template-columns: 1fr; }
 }
 
+.sync-guide-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: rgba(13, 11, 20, 0.45);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  line-height: 1.55;
+}
+.sync-guide-note code {
+  color: var(--sky);
+  font-family: Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.bak-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 12px 15px;
+}
+.bak-sync-bar code {
+  color: var(--sky);
+  font-family: Consolas, monospace;
+  font-size: 11.5px;
+}
+.bak-note-input {
+  width: 220px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.bak-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.skin-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.skin-card-actions .btn-sm {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
 .empty-state { padding: 56px 20px; text-align: center; color: var(--text-muted); background: var(--bg-surface); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); }
 
 /* On-Demand Bottom Player (NetEase Cloud Music inspired sleek bar) */

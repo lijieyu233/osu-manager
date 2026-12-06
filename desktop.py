@@ -8,13 +8,31 @@ import subprocess
 import sys
 import time
 import traceback
+import urllib.parse
 import urllib.request
+import webbrowser
 from pathlib import Path
 
 import webview
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 PREFERRED_PORT = 18765
+
+
+def _sanitize_external_url(url: str) -> str | None:
+    if not isinstance(url, str):
+        return None
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
+        return None
+    cleaned = url.strip()
+    if not cleaned or len(cleaned) > 4096:
+        return None
+    if not cleaned.lower().startswith(("http://", "https://")):
+        return None
+    parsed = urllib.parse.urlsplit(cleaned)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return None
+    return cleaned
 
 
 class WindowApi:
@@ -152,6 +170,16 @@ class WindowApi:
     def close(self) -> None:
         if self._window is not None:
             self._window.destroy()
+
+    def open_external(self, url: str) -> bool:
+        """Open a validated http/https URL in the system default browser."""
+        target = _sanitize_external_url(url)
+        if not target:
+            return False
+        try:
+            return bool(webbrowser.open(target))
+        except Exception:
+            return False
 
 
 def focus_existing_window() -> bool:

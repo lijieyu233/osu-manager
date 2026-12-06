@@ -6,6 +6,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 
@@ -29,34 +30,26 @@ def _should_bypass_proxy(url: str) -> bool:
         return False
 
 
-def _request_json(
-    sync_url: str,
-    api_path: str,
-    user: str,
-    password: str,
-    method: str = "GET",
-    payload: dict | None = None,
-    timeout: int = 20,
-) -> dict[str, Any]:
-    base = _normalize_base_url(sync_url)
-    target = f"{base}{api_path}"
+def _build_headers(user: str, password: str, extra: dict[str, str] | None = None) -> dict[str, str]:
     headers: dict[str, str] = {"User-Agent": "osu-manager-sync/1.0"}
     if (user or "").strip():
         token = base64.b64encode(f"{user.strip()}:{password or ''}".encode("utf-8")).decode("ascii")
         headers["Authorization"] = f"Basic {token}"
+    if extra:
+        for k, v in extra.items():
+            headers[k] = str(v).replace("\r", "").replace("\n", "")
+    return headers
 
-    data_bytes = None
-    if payload is not None:
-        data_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        headers["Content-Type"] = "application/json"
 
-    opener = (
+def _build_opener(target: str):
+    return (
         urllib.request.build_opener(urllib.request.ProxyHandler({}))
         if _should_bypass_proxy(target)
         else urllib.request.build_opener()
     )
-    req = urllib.request.Request(target, data=data_bytes, headers=headers, method=method)
 
+
+def _open_and_parse_json(opener, req: urllib.request.Request, timeout: int) -> dict[str, Any]:
     try:
         with opener.open(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8")
@@ -78,9 +71,71 @@ def _request_json(
             raise PermissionError("云同步认证失败：请检查账号与密码是否正确") from exc
         if exc.code == 409:
             raise RuntimeError(detail or "云端存在更新版本冲突，请刷新后再试") from exc
+        if exc.code == 413:
+            raise ValueError(
+                f"上传文件过大，超出同步服务器大小限制：{detail}" if detail else "上传文件过大，超出同步服务器大小限制 (HTTP 413)"
+            ) from exc
         raise RuntimeError(f"同步服务器返回 HTTP {exc.code}：{detail or exc.reason}") from exc
     except urllib.error.URLError as exc:
         raise ConnectionError(f"无法连接同步服务器：{exc.reason}") from exc
+    except TimeoutError as exc:
+        raise ConnectionError("连接同步服务器超时，请检查网络或服务器状态") from exc
+    except OSError as exc:
+        raise ConnectionError(f"与同步服务器通信失败：{exc}") from exc
+
+
+def _request_json(
+    sync_url: str,
+    api_path: str,
+    user: str,
+    password: str,
+    method: str = "GET",
+    payload: dict | None = None,
+    timeout: int = 20,
+) -> dict[str, Any]:
+    base = _normalize_base_url(sync_url)
+    target = f"{base}{api_path}"
+    extra: dict[str, str] = {}
+    data_bytes = None
+    if payload is not None:
+        data_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        extra["Content-Type"] = "application/json"
+
+    headers = _build_headers(user, password, extra)
+    opener = _build_opener(target)
+    req = urllib.request.Request(target, data=data_bytes, headers=headers, method=method)
+    return _open_and_parse_json(opener, req, timeout=timeout)
+
+
+def _request_raw_upload(
+    sync_url: str,
+    api_path: str,
+    user: str,
+    password: str,
+    file_path: Path,
+    extra_headers: dict[str, str] | None = None,
+    timeout: int = 180,
+) -> dict[str, Any]:
+    """Stream a binary file via HTTP POST with Content-Length and proxy-bypass support."""
+    path = Path(file_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"待上传文件不存在：{path}")
+
+    base = _normalize_base_url(sync_url)
+    target = f"{base}{api_path}"
+    file_size = path.stat().st_size
+    merged_extra: dict[str, str] = {
+        "Content-Type": "application/octet-stream",
+        "Content-Length": str(file_size),
+    }
+    if extra_headers:
+        merged_extra.update(extra_headers)
+    headers = _build_headers(user, password, merged_extra)
+    opener = _build_opener(target)
+
+    with path.open("rb") as fh:
+        req = urllib.request.Request(target, data=fh, headers=headers, method="POST")
+        return _open_and_parse_json(opener, req, timeout=timeout)
 
 
 def ping_sync_server(sync_url: str, user: str, password: str) -> dict[str, Any]:
@@ -129,6 +184,73 @@ def rollback_remote_history(sync_url: str, user: str, password: str, history_id:
         method="POST",
         payload={"historyId": history_id},
         timeout=20,
+    )
+
+
+def upload_backup_file(
+    sync_url: str,
+    user: str,
+    password: str,
+    file_path: Path,
+    device_name: str,
+    note: str = "",
+) -> dict[str, Any]:
+    """Upload a local client.realm .bak snapshot file to the osu-sync server."""
+    path = Path(file_path)
+    clean_device = (device_name or "osu-manager").strip() or "osu-manager"
+    extra_headers = {
+        "X-Backup-Filename": urllib.parse.quote(path.name, safe=""),
+        "X-Backup-Kind": "realm",
+        "X-Device-Name": urllib.parse.quote(clean_device, safe=""),
+        "X-Backup-Note": urllib.parse.quote(str(note or ""), safe=""),
+    }
+    return _request_raw_upload(
+        sync_url,
+        "/api/backups/upload",
+        user,
+        password,
+        path,
+        extra_headers=extra_headers,
+        timeout=180,
+    )
+
+
+def upload_skin_archive(
+    sync_url: str,
+    user: str,
+    password: str,
+    osk_path: Path,
+    skin_meta: dict[str, Any],
+    device_name: str,
+) -> dict[str, Any]:
+    """Upload a packaged .osk skin archive to the osu-sync server."""
+    path = Path(osk_path)
+    meta = skin_meta or {}
+    clean_device = (device_name or "osu-manager").strip() or "osu-manager"
+    raw_filename = str(meta.get("filename") or path.name or "skin.osk").strip() or "skin.osk"
+    if not raw_filename.lower().endswith(".osk"):
+        raw_filename = f"{raw_filename}.osk"
+    skin_name = str(meta.get("name") or path.stem or "skin")
+    skin_creator = str(meta.get("creator") or "")
+    skin_id = str(meta.get("id") or "").strip()
+    files_count = int(meta.get("filesCount") or meta.get("files_count") or 0)
+
+    extra_headers = {
+        "X-Skin-Filename": urllib.parse.quote(raw_filename, safe=""),
+        "X-Skin-Name": urllib.parse.quote(skin_name, safe=""),
+        "X-Skin-Creator": urllib.parse.quote(skin_creator, safe=""),
+        "X-Skin-Id": skin_id,
+        "X-Skin-Files-Count": str(files_count),
+        "X-Device-Name": urllib.parse.quote(clean_device, safe=""),
+    }
+    return _request_raw_upload(
+        sync_url,
+        "/api/skins/upload",
+        user,
+        password,
+        path,
+        extra_headers=extra_headers,
+        timeout=180,
     )
 
 

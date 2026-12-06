@@ -315,14 +315,18 @@
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
               <div>
                 <strong style="font-size:15px;">跨设备元数据云同步</strong>
-                <div id="sync-conn-status" style="font-size:12.5px;color:var(--text-muted);margin-top:4px;">点击「检查差异」与云端清单比对，仅同步谱面编号与收藏夹关系（数十 KB）。</div>
+                <div id="sync-conn-status" style="font-size:12.5px;color:var(--text-muted);margin-top:4px;">点击「检查差异」与云端清单比对，仅同步谱面编号、收藏夹关系与皮肤目录。</div>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="btn btn-sm" id="sync-btn-check">检查差异</button>
                 <button class="btn btn-sm btn-primary" id="sync-btn-push-merge">上传并合并</button>
                 <button class="btn btn-sm" id="sync-btn-push-overwrite">以本机覆盖云端</button>
                 <button class="btn btn-sm" id="sync-btn-apply-cols">一键同步收藏夹</button>
+                <button class="btn btn-sm btn-ghost" id="sync-btn-open-web">打开云端网页端</button>
               </div>
+            </div>
+            <div class="sync-guide-note">
+              配合云端 Web 管理端工作流：推送清单可同步谱面、收藏夹与皮肤目录；在「回收站与备份」上传 <code>.bak</code> 快照、在「皮肤与空间」上传 <code>.osk</code> 皮肤包后，可在云端网页端统一预览、下载整包或从新设备还原。
             </div>
             <div class="sync-stats-row" id="sync-summary-stats"></div>
           </div>
@@ -406,9 +410,12 @@
             </div>
 
             <div class="card">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <strong style="font-size:14px;">云同步服务器</strong>
-                <button class="btn btn-sm" id="set-btn-sync-test">测试连接</button>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <button class="btn btn-sm btn-ghost" id="set-btn-sync-web">网页端</button>
+                  <button class="btn btn-sm" id="set-btn-sync-test">测试连接</button>
+                </div>
               </div>
               <div class="form-row">
                 <label>服务器地址</label>
